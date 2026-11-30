@@ -97,7 +97,7 @@ def receive_hermes_delegation(payload: HermesDelegationWebhook, db: Session = De
         if payload.enable_forwarding is True or payload.forwarding is True:
             enable_forwarding = True
             enable_delegation = payload.enable_delegation if payload.enable_delegation is not None else True
-        elif req_type in ["FORWARDING", "ENCAMINHAMENTO", "ENCAMINHAR"]:
+        elif req_type in ["FORWARDING", "ENCAMINHAMENTO", "ENCAMINHAR", "DIRECIONAR", "DIRECIONAMENTO"]:
             enable_forwarding = True
             enable_delegation = False if payload.enable_delegation is None else payload.enable_delegation
         elif req_type in ["BOTH", "AMBOS", "DELEGACAO_E_ENCAMINHAMENTO", "DELEGAÇÃO E ENCAMINHAMENTO"]:
