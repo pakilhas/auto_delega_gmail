@@ -43,6 +43,10 @@ class ScheduledDelegation(Base):
     status = Column(Enum(ScheduledDelegationStatus), default=ScheduledDelegationStatus.PENDING_START)
     notes = Column(Text, nullable=True)
     spreadsheet_url = Column(Text, nullable=True)
+    action_type = Column(String(50), default="DELEGATION") # DELEGATION, FORWARDING, BOTH
+    enable_delegation = Column(Boolean, default=True)
+    enable_forwarding = Column(Boolean, default=False)
+    forwarding_email = Column(String(100), nullable=True)
     applied_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=get_now_brasilia)

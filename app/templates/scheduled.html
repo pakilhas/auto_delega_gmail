@@ -1,19 +1,22 @@
 {% extends "base.html" %}
 
-{% block title %}Delegações Automáticas & Férias - Delega ATL{% endblock %}
+{% block title %}Automações & Férias (Hermes) - Delega ATL{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
         <h1 class="page-title"><i class="fa-solid fa-robot" style="color: #60a5fa; margin-right: 0.5rem;"></i> Automações & Férias (Hermes)</h1>
-        <p class="page-subtitle">Acompanhe as delegações capturadas automaticamente por e-mail com data de início e término programados.</p>
+        <p class="page-subtitle">Acompanhe e gerencie as datas de início e término das delegações capturadas automaticamente ou agendadas manualmente.</p>
     </div>
-    <div style="display: flex; gap: 0.75rem;">
-        <button onclick="triggerEmailCheck()" id="btn-sync-emails" class="btn btn-primary">
-            <i class="fa-solid fa-inbox"></i> Ler Novos E-mails Agora
+    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <button onclick="openNewScheduledModal()" class="btn btn-primary">
+            <i class="fa-solid fa-plus"></i> Novo Agendamento
         </button>
-        <button onclick="loadScheduled()" class="btn btn-secondary">
-            <i class="fa-solid fa-rotate"></i> Atualizar
+        <button onclick="triggerEmailCheck()" id="btn-sync-emails" class="btn btn-secondary">
+            <i class="fa-solid fa-inbox"></i> Ler E-mails Agora
+        </button>
+        <button onclick="loadScheduled()" class="btn btn-secondary" title="Recarregar Lista">
+            <i class="fa-solid fa-rotate"></i>
         </button>
     </div>
 </div>
@@ -26,11 +29,13 @@
                 <i class="fa-solid fa-bolt"></i>
             </div>
             <div>
-                <div style="font-weight: 600; font-size: 1rem;">Monitoramento Contínuo Ativo</div>
-                <div style="font-size: 0.825rem; color: var(--text-muted);">O sistema checa a caixa <strong>suporte@atl.com.br</strong> a cada 60s procurando novos e-mails de <code>Delegação</code>.</div>
+                <div style="font-weight: 600; font-size: 1rem;">Monitoramento & Sincronização em Tempo Real</div>
+                <div style="font-size: 0.825rem; color: var(--text-muted);">
+                    As delegações são ativadas no Gmail no início e revogadas automaticamente no término. Você pode <strong>editar as datas a qualquer momento</strong>.
+                </div>
             </div>
         </div>
-        <div style="font-size: 0.85rem; color: var(--text-muted);">
+        <div style="font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.5rem;">
             <span class="status-pill status-accepted"><i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> Robô Operando</span>
         </div>
     </div>
@@ -38,8 +43,11 @@
 
 <!-- Tabela de Solicitações Agendadas -->
 <div class="card">
-    <div class="card-header">
-        <div class="card-title">Solicitações de Férias e Agendamentos</div>
+    <div class="card-header" style="flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <div class="card-title">Solicitações de Férias e Agendamentos</div>
+            <div style="font-size: 0.825rem; color: var(--text-muted);">Visualize e altere os prazos de início e término das delegações.</div>
+        </div>
         <input type="text" id="filter-scheduled" onkeyup="filterScheduledTable()" class="form-input" placeholder="Filtrar por nome ou e-mail..." style="max-width: 320px; font-size: 0.85rem; padding: 0.45rem 0.75rem;">
     </div>
 
@@ -67,11 +75,215 @@
         </table>
     </div>
 </div>
+
+<!-- Modal: Editar Datas e Agendamento -->
+<div id="modal-edit-scheduled" class="modal-backdrop">
+    <div class="modal" style="max-width: 560px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 36px; height: 36px; border-radius: var(--radius-md); background: rgba(59,130,246,0.15); color: #60a5fa; display: flex; align-items: center; justify-content: center;">
+                    <i class="fa-solid fa-calendar-days"></i>
+                </div>
+                <div>
+                    <h3 style="font-size: 1.15rem; font-weight: 700;">Editar Datas da Delegação</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-muted);">Altere os prazos de vigência vinculado ao Hermes.</p>
+                </div>
+            </div>
+            <button onclick="closeModal('modal-edit-scheduled')" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem;">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Card Informativo dos Usuários -->
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.85rem 1rem; margin-bottom: 1.25rem;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; font-size: 0.85rem;">
+                <div>
+                    <span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Conta Delegada (Sai)</span>
+                    <strong id="edit-delegator-display" style="color: var(--text-main);">-</strong>
+                </div>
+                <div>
+                    <span style="color: var(--text-dim); display: block; font-size: 0.75rem; text-transform: uppercase;">Delegatário (Assume)</span>
+                    <strong id="edit-delegatee-display" style="color: #93c5fd;">-</strong>
+                </div>
+            </div>
+            <div style="margin-top: 0.5rem; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem;">
+                <span style="color: var(--text-dim);">Status Atual:</span>
+                <span id="edit-status-display">-</span>
+            </div>
+        </div>
+
+        <form id="form-edit-scheduled" onsubmit="handleEditScheduled(event)">
+            <input type="hidden" id="edit-item-id">
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="edit-start-time">
+                        <i class="fa-solid fa-clock-rotate-left" style="color: #34d399;"></i> Data e Hora de Início
+                    </label>
+                    <input type="datetime-local" id="edit-start-time" class="form-input" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="edit-end-time">
+                        <i class="fa-solid fa-clock" style="color: #f87171;"></i> Data e Hora de Término
+                    </label>
+                    <input type="datetime-local" id="edit-end-time" class="form-input" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="edit-period-reason">
+                    <i class="fa-solid fa-tag" style="color: #fbbf24;"></i> Motivo / Descrição
+                </label>
+                <input type="text" id="edit-period-reason" class="form-input" placeholder="ex: Férias, Licença, etc.">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="edit-notes">
+                    <i class="fa-solid fa-note-sticky" style="color: var(--text-muted);"></i> Observações (opcional)
+                </label>
+                <input type="text" id="edit-notes" class="form-input" placeholder="Anotações internas...">
+            </div>
+
+            <div style="background: rgba(37,99,235,0.08); border-left: 3px solid #3b82f6; padding: 0.75rem 1rem; border-radius: var(--radius-sm); font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.5rem;">
+                <i class="fa-solid fa-bolt" style="color: #60a5fa; margin-right: 0.35rem;"></i>
+                <strong>Sincronização Inteligente:</strong> Se a nova data de início já tiver chegado, a delegação será ativada imediatamente no Gmail. Se for adiada, o acesso é mantido suspenso até o novo prazo.
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                <button type="button" onclick="closeModal('modal-edit-scheduled')" class="btn btn-secondary">Cancelar</button>
+                <button type="submit" id="btn-save-edit" class="btn btn-primary">
+                    <i class="fa-solid fa-check"></i> Salvar Alterações
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Criar Novo Agendamento Manual -->
+<div id="modal-create-scheduled" class="modal-backdrop">
+    <div class="modal" style="max-width: 560px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div style="width: 36px; height: 36px; border-radius: var(--radius-md); background: rgba(16,185,129,0.15); color: #34d399; display: flex; align-items: center; justify-content: center;">
+                    <i class="fa-solid fa-calendar-plus"></i>
+                </div>
+                <div>
+                    <h3 style="font-size: 1.15rem; font-weight: 700;">Novo Agendamento Programado</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-muted);">Defina o período de delegação para ativação automática.</p>
+                </div>
+            </div>
+            <button onclick="closeModal('modal-create-scheduled')" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem;">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form id="form-create-scheduled" onsubmit="handleCreateScheduled(event)">
+            <div class="form-group">
+                <label class="form-label" for="create-delegator-email">
+                    <i class="fa-solid fa-inbox" style="color: #60a5fa;"></i> Conta que terá o e-mail acessado (Delegada)
+                </label>
+                <input type="email" id="create-delegator-email" class="form-input" placeholder="ex: diretor@atl.com.br" list="scheduled-users-datalist" required>
+                <datalist id="scheduled-users-datalist"></datalist>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="create-delegatee-email">
+                    <i class="fa-solid fa-user-plus" style="color: #34d399;"></i> Usuário que vai assumir o acesso (Delegatário)
+                </label>
+                <input type="email" id="create-delegatee-email" class="form-input" placeholder="ex: assistente@atl.com.br" list="scheduled-users-datalist" required>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="create-start-time">
+                        <i class="fa-solid fa-clock-rotate-left" style="color: #34d399;"></i> Início Programado
+                    </label>
+                    <input type="datetime-local" id="create-start-time" class="form-input" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="create-end-time">
+                        <i class="fa-solid fa-clock" style="color: #f87171;"></i> Fim Programado
+                    </label>
+                    <input type="datetime-local" id="create-end-time" class="form-input" required>
+                </div>
+            </div>
+
+            <div class="form-group" style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.85rem 1rem;">
+                <label class="form-label" style="margin-bottom: 0.5rem;"><i class="fa-solid fa-bolt" style="color: #60a5fa;"></i> Ações a Serem Executadas</label>
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem;">
+                        <input type="checkbox" id="create-enable-delegation" checked>
+                        <span>Delegação de Acesso Gmail</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem;">
+                        <input type="checkbox" id="create-enable-forwarding" checked>
+                        <span>Encaminhamento Automático</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="create-period-reason">
+                    <i class="fa-solid fa-tag" style="color: #fbbf24;"></i> Motivo / Período
+                </label>
+                <input type="text" id="create-period-reason" class="form-input" value="Férias" placeholder="ex: Férias">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="create-notes">
+                    <i class="fa-solid fa-note-sticky" style="color: var(--text-muted);"></i> Observações (opcional)
+                </label>
+                <input type="text" id="create-notes" class="form-input" placeholder="Observações opcionais...">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <button type="button" onclick="closeModal('modal-create-scheduled')" class="btn btn-secondary">Cancelar</button>
+                <button type="submit" id="btn-save-create" class="btn btn-primary">
+                    <i class="fa-solid fa-check"></i> Criar Agendamento
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
 <script>
 var scheduledListCache = [];
+
+function openModal(id) {
+    var modal = document.getElementById(id);
+    if (modal) modal.classList.add('show');
+}
+
+function closeModal(id) {
+    var modal = document.getElementById(id);
+    if (modal) modal.classList.remove('show');
+}
+
+async function loadDomainUsersForDatalist() {
+    try {
+        var res = await fetch('/api/delegations/domain-users');
+        if (res.ok) {
+            var users = await res.json();
+            var datalist = document.getElementById('scheduled-users-datalist');
+            if (datalist) {
+                datalist.innerHTML = '';
+                users.forEach(function(u) {
+                    var opt = document.createElement('option');
+                    opt.value = u.email;
+                    opt.label = (u.name || u.email) + ' (' + u.email + ')';
+                    datalist.appendChild(opt);
+                });
+            }
+        }
+    } catch (e) {
+        console.warn('Não foi possível pré-carregar lista de contas do domínio:', e);
+    }
+}
 
 async function loadScheduled() {
     var tbody = document.getElementById('scheduled-table-body');
@@ -106,34 +318,50 @@ function renderScheduledTable(items) {
         var tr = document.createElement('tr');
 
         var statusBadge = '';
-        var actionBtns = '';
+        var toggleActionBtn = '';
 
         if (item.status === 'pending_start') {
             statusBadge = '<span class="status-pill status-pending"><i class="fa-solid fa-clock"></i> Aguardando Início</span>';
-            actionBtns = '<button onclick="applyNow(' + item.id + ')" class="btn btn-primary btn-sm" title="Ativar agora no Gmail"><i class="fa-solid fa-play"></i> Ativar Agora</button>';
+            toggleActionBtn = '<button onclick="applyNow(' + item.id + ')" class="btn btn-primary btn-sm" title="Ativar agora no Gmail"><i class="fa-solid fa-play"></i> Ativar</button>';
         } else if (item.status === 'active') {
             statusBadge = '<span class="status-pill status-accepted"><i class="fa-solid fa-check"></i> Ativa no Gmail</span>';
-            actionBtns = '<button onclick="revokeNow(' + item.id + ')" class="btn btn-danger btn-sm" title="Revogar acesso agora"><i class="fa-solid fa-stop"></i> Encerrar</button>';
+            toggleActionBtn = '<button onclick="revokeNow(' + item.id + ')" class="btn btn-danger btn-sm" title="Revogar acesso agora"><i class="fa-solid fa-stop"></i> Encerrar</button>';
         } else if (item.status === 'expired') {
             statusBadge = '<span class="status-pill status-expired"><i class="fa-solid fa-check-double"></i> Concluída / Expirada</span>';
-            actionBtns = '<span style="color: var(--text-dim); font-size: 0.8rem;">Finalizada</span>';
+            toggleActionBtn = '<button onclick="applyNow(' + item.id + ')" class="btn btn-secondary btn-sm" title="Reativar no Gmail"><i class="fa-solid fa-rotate-right"></i> Reativar</button>';
         } else {
             statusBadge = '<span class="status-pill status-expired">' + item.status + '</span>';
-            actionBtns = '<button onclick="applyNow(' + item.id + ')" class="btn btn-secondary btn-sm"><i class="fa-solid fa-rotate-right"></i> Tentar Novamente</button>';
+            toggleActionBtn = '<button onclick="applyNow(' + item.id + ')" class="btn btn-secondary btn-sm"><i class="fa-solid fa-rotate-right"></i> Tentar</button>';
         }
 
+        var editBtn = '<button onclick="openEditModal(' + item.id + ')" class="btn btn-secondary btn-sm" title="Editar Datas e Detalhes" style="margin-right: 0.35rem;"><i class="fa-solid fa-pen-to-square"></i> Editar</button>';
+        var deleteBtn = '<button onclick="deleteScheduled(' + item.id + ')" class="btn btn-danger btn-sm" title="Excluir Agendamento" style="padding: 0.4rem 0.6rem; margin-left: 0.35rem;"><i class="fa-solid fa-trash"></i></button>';
+
         var spreadsheetLink = item.spreadsheet_url 
-            ? '<a href="' + item.spreadsheet_url + '" target="_blank" style="color: #60a5fa; font-size: 0.8rem; margin-left: 0.5rem;" title="Abrir Planilha"><i class="fa-solid fa-table"></i></a>' 
+            ? '<a href="' + item.spreadsheet_url + '" target="_blank" style="color: #60a5fa; font-size: 0.85rem; margin-left: 0.5rem;" title="Abrir Planilha de Férias"><i class="fa-solid fa-table"></i></a>' 
             : '';
+
+        var typeBadge = '';
+        if (item.action_type === 'BOTH' || (item.enable_delegation && item.enable_forwarding)) {
+            typeBadge = '<span class="status-pill status-accepted" style="font-size: 0.7rem; margin-top: 0.25rem; display: inline-flex; align-items: center; gap: 0.25rem;"><i class="fa-solid fa-bolt"></i> Delegação + Encaminhamento</span>';
+        } else if (item.action_type === 'FORWARDING' || item.enable_forwarding) {
+            typeBadge = '<span class="status-pill status-pending" style="font-size: 0.7rem; margin-top: 0.25rem; display: inline-flex; align-items: center; gap: 0.25rem;"><i class="fa-solid fa-share"></i> Encaminhamento</span>';
+        } else {
+            typeBadge = '<span class="status-pill" style="font-size: 0.7rem; margin-top: 0.25rem; display: inline-flex; align-items: center; gap: 0.25rem; background: rgba(59,130,246,0.15); color: #60a5fa;"><i class="fa-solid fa-users"></i> Delegação</span>';
+        }
 
         tr.innerHTML = 
             '<td><div style="font-weight: 600;">' + item.delegator_name + '</div><small style="color: var(--text-muted);">' + item.delegator_email + '</small></td>' +
             '<td><div style="font-weight: 600; color: #93c5fd;">' + item.delegatee_name + '</div><small style="color: var(--text-muted);">' + item.delegatee_email + '</small></td>' +
-            '<td>' + item.period_reason + spreadsheetLink + '</td>' +
-            '<td style="white-space: nowrap; font-size: 0.85rem;">' + item.start_time + '</td>' +
-            '<td style="white-space: nowrap; font-size: 0.85rem;">' + item.end_time + '</td>' +
+            '<td><div style="font-weight: 500;">' + item.period_reason + spreadsheetLink + '</div>' + typeBadge + '</td>' +
+            '<td style="white-space: nowrap; font-size: 0.85rem; font-weight: 500;">' + item.start_time + '</td>' +
+            '<td style="white-space: nowrap; font-size: 0.85rem; font-weight: 500;">' + item.end_time + '</td>' +
             '<td>' + statusBadge + '</td>' +
-            '<td style="text-align: right; white-space: nowrap;">' + actionBtns + '</td>';
+            '<td style="text-align: right; white-space: nowrap;">' +
+                editBtn +
+                toggleActionBtn +
+                deleteBtn +
+            '</td>';
 
         tbody.appendChild(tr);
     });
@@ -152,15 +380,184 @@ function filterScheduledTable() {
         return (item.delegator_name && item.delegator_name.toLowerCase().indexOf(term) !== -1) ||
                (item.delegator_email && item.delegator_email.toLowerCase().indexOf(term) !== -1) ||
                (item.delegatee_name && item.delegatee_name.toLowerCase().indexOf(term) !== -1) ||
-               (item.delegatee_email && item.delegatee_email.toLowerCase().indexOf(term) !== -1);
+               (item.delegatee_email && item.delegatee_email.toLowerCase().indexOf(term) !== -1) ||
+               (item.period_reason && item.period_reason.toLowerCase().indexOf(term) !== -1);
     });
     renderScheduledTable(filtered);
+}
+
+function openEditModal(id) {
+    var item = scheduledListCache.find(function(x) { return x.id === id; });
+    if (!item) {
+        showToast('Agendamento não encontrado', 'error');
+        return;
+    }
+
+    document.getElementById('edit-item-id').value = item.id;
+    document.getElementById('edit-delegator-display').innerText = (item.delegator_name || item.delegator_email) + ' (' + item.delegator_email + ')';
+    document.getElementById('edit-delegatee-display').innerText = (item.delegatee_name || item.delegatee_email) + ' (' + item.delegatee_email + ')';
+    
+    var statusText = item.status === 'active' ? '<span class="status-pill status-accepted">Ativa</span>' :
+                     item.status === 'pending_start' ? '<span class="status-pill status-pending">Aguardando Início</span>' :
+                     '<span class="status-pill status-expired">' + item.status + '</span>';
+    document.getElementById('edit-status-display').innerHTML = statusText;
+
+    document.getElementById('edit-start-time').value = item.start_time_iso || '';
+    document.getElementById('edit-end-time').value = item.end_time_iso || '';
+    document.getElementById('edit-period-reason').value = item.period_reason || 'Férias';
+    document.getElementById('edit-notes').value = item.notes || '';
+
+    openModal('modal-edit-scheduled');
+}
+
+async function handleEditScheduled(event) {
+    event.preventDefault();
+    var id = document.getElementById('edit-item-id').value;
+    var startTime = document.getElementById('edit-start-time').value;
+    var endTime = document.getElementById('edit-end-time').value;
+    var reason = document.getElementById('edit-period-reason').value;
+    var notes = document.getElementById('edit-notes').value;
+
+    if (!startTime || !endTime) {
+        showToast('Preencha as datas de início e término.', 'error');
+        return;
+    }
+
+    var btn = document.getElementById('btn-save-edit');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Salvando...';
+
+    try {
+        var res = await fetch('/api/scheduled/' + id, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                start_time: startTime,
+                end_time: endTime,
+                period_reason: reason,
+                notes: notes
+            })
+        });
+
+        var data = await res.json();
+        if (res.ok) {
+            showToast(data.message || 'Datas atualizadas com sucesso!', 'success');
+            closeModal('modal-edit-scheduled');
+            loadScheduled();
+        } else {
+            showToast(data.detail || 'Erro ao atualizar datas', 'error');
+        }
+    } catch (e) {
+        showToast('Erro de conexão ao salvar alterações', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Salvar Alterações';
+    }
+}
+
+function openNewScheduledModal() {
+    loadDomainUsersForDatalist();
+    
+    // Set default dates: start now, end in 15 days
+    var now = new Date();
+    var in15Days = new Date(now.getTime() + (15 * 24 * 60 * 60 * 1000));
+    
+    var pad = function(n) { return n < 10 ? '0' + n : n; };
+    var formatLocal = function(d) {
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    };
+
+    document.getElementById('create-start-time').value = formatLocal(now);
+    document.getElementById('create-end-time').value = formatLocal(in15Days);
+    document.getElementById('create-delegator-email').value = '';
+    document.getElementById('create-delegatee-email').value = '';
+    document.getElementById('create-period-reason').value = 'Férias';
+    document.getElementById('create-notes').value = '';
+
+    openModal('modal-create-scheduled');
+}
+
+async function handleCreateScheduled(event) {
+    event.preventDefault();
+    var delegatorEmail = document.getElementById('create-delegator-email').value.trim();
+    var delegateeEmail = document.getElementById('create-delegatee-email').value.trim();
+    var startTime = document.getElementById('create-start-time').value;
+    var endTime = document.getElementById('create-end-time').value;
+    var reason = document.getElementById('create-period-reason').value;
+    var notes = document.getElementById('create-notes').value;
+    var enableDelegation = document.getElementById('create-enable-delegation').checked;
+    var enableForwarding = document.getElementById('create-enable-forwarding').checked;
+
+    if (!enableDelegation && !enableForwarding) {
+        showToast('Selecione pelo menos uma ação (Delegação ou Encaminhamento).', 'error');
+        return;
+    }
+
+    if (!delegatorEmail || !delegateeEmail || !startTime || !endTime) {
+        showToast('Preencha todos os campos obrigatórios.', 'error');
+        return;
+    }
+
+    var btn = document.getElementById('btn-save-create');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Criando...';
+
+    try {
+        var res = await fetch('/api/scheduled', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                delegator_email: delegatorEmail,
+                delegatee_email: delegateeEmail,
+                start_time: startTime,
+                end_time: endTime,
+                period_reason: reason,
+                notes: notes,
+                enable_delegation: enableDelegation,
+                enable_forwarding: enableForwarding,
+                action_type: (enableDelegation && enableForwarding) ? 'BOTH' : (enableForwarding ? 'FORWARDING' : 'DELEGATION')
+            })
+        });
+
+        var data = await res.json();
+        if (res.ok) {
+            showToast(data.message || 'Agendamento criado com sucesso!', 'success');
+            closeModal('modal-create-scheduled');
+            loadScheduled();
+        } else {
+            showToast(data.detail || 'Erro ao criar agendamento', 'error');
+        }
+    } catch (e) {
+        showToast('Erro de conexão ao criar agendamento', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Criar Agendamento';
+    }
+}
+
+async function deleteScheduled(id) {
+    if (!confirm('Tem certeza que deseja excluir este agendamento? Se a delegação estiver ativa no Gmail, o acesso será revogado.')) {
+        return;
+    }
+
+    try {
+        var res = await fetch('/api/scheduled/' + id, { method: 'DELETE' });
+        var data = await res.json();
+        if (res.ok) {
+            showToast(data.message || 'Agendamento excluído com sucesso!', 'success');
+            loadScheduled();
+        } else {
+            showToast(data.detail || 'Erro ao excluir agendamento', 'error');
+        }
+    } catch (e) {
+        showToast('Erro de conexão ao excluir', 'error');
+    }
 }
 
 async function triggerEmailCheck() {
     var btn = document.getElementById('btn-sync-emails');
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Lendo E-mails...';
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Lendo...';
 
     try {
         var res = await fetch('/api/scheduled/trigger-email-check', { method: 'POST' });
@@ -175,7 +572,7 @@ async function triggerEmailCheck() {
         showToast('Erro de conexão ao buscar e-mails', 'error');
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-inbox"></i> Ler Novos E-mails Agora';
+        btn.innerHTML = '<i class="fa-solid fa-inbox"></i> Ler E-mails Agora';
     }
 }
 
@@ -213,6 +610,7 @@ async function revokeNow(id) {
 
 document.addEventListener('DOMContentLoaded', function() {
     loadScheduled();
+    loadDomainUsersForDatalist();
 });
 </script>
 {% endblock %}

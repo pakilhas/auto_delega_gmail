@@ -234,6 +234,9 @@ function renderDomainAccountsTable(users) {
                 '<button onclick="quickOpenDelegationModal(\'' + u.email + '\')" class="btn btn-primary btn-sm" title="Conceder Acesso Desta Conta">' +
                     '<i class="fa-solid fa-user-plus"></i> Delegar' +
                 '</button>' +
+                '<a href="/forwarding?account=' + encodeURIComponent(u.email) + '" class="btn btn-secondary btn-sm" style="margin-left: 0.35rem;" title="Configurar Encaminhamento">' +
+                    '<i class="fa-solid fa-share"></i> Encaminhar' +
+                '</a>' +
             '</td>';
         tbody.appendChild(tr);
     });

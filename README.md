@@ -1,6 +1,6 @@
-# Delega ATL - Gestor de Delegações Google Workspace 🚀
+# Delega ATL - Gestor de Delegações & Encaminhamentos Google Workspace 🚀
 
-Aplicação conteinerizada em **Docker** para gerenciar **Delegações de E-mails do Gmail** no Google Workspace de forma manual ou **100% automatizada via integração com o Hermes**.
+Aplicação conteinerizada em **Docker** (FastAPI + SQLite + Google Workspace APIs) para gerenciar **Delegações de Caixa de Entrada** e **Encaminhamentos Automáticos de E-mails do Gmail** no Google Workspace de forma manual ou **100% automatizada via integração com o Hermes**.
 
 ---
 
@@ -16,7 +16,7 @@ Aplicação conteinerizada em **Docker** para gerenciar **Delegações de E-mail
 
 ## 🏗️ Como a Aplicação Funciona com o Hermes
 
-O **Hermes** (que roda na máquina na porta `8000`) captura solicitações de férias/licença e envia diretamente para o **Delega ATL** (porta `3000`) através de um Webhook HTTP.
+O **Hermes** (que roda na máquina na porta `8000`) captura solicitações de férias, licenças e afastamentos e envia diretamente para o **Delega ATL** (porta `3000`) através de um Webhook HTTP.
 
 ```
 [ Hermes (Porta 8000) ]
@@ -25,8 +25,13 @@ O **Hermes** (que roda na máquina na porta `8000`) captura solicitações de f�
 [ Delega ATL (Porta 3000) ]
         │
         ├─► 1. Mapeia nomes ("EMILY WEISS" -> "emily.weiss@atl.com.br")
-        ├─► 2. Se data/hora de Início chegou -> Aplica delegação no Gmail imediatamente
-        └─► 3. Scheduler monitora -> Quando data/hora de Fim expirar -> Revoga delegação no Gmail automaticamente
+        ├─► 2. Se data/hora de Início chegou:
+        │       ├─► Aplica Delegação no Gmail (se selecionado)
+        │       └─► Ativa Encaminhamento Automático no Gmail (se selecionado)
+        └─► 3. Scheduler em Background monitora:
+                └─► Ao expirar a data/hora de Fim:
+                        ├─► Revoga Delegação no Gmail
+                        └─► Desativa Encaminhamento Automático no Gmail
 ```
 
 ---
@@ -38,6 +43,9 @@ O Hermes deve fazer uma chamada **HTTP POST** para:
 - **Headers:** `{"Content-Type": "application/json"}`
 
 ### Exemplo 1: Payload Estruturado em JSON (Recomendado)
+
+Você pode configurar para ativar **Delegação**, **Encaminhamento** ou **Ambos**:
+
 ```json
 {
   "delegator_name": "EMILY WEISS",
@@ -45,23 +53,83 @@ O Hermes deve fazer uma chamada **HTTP POST** para:
   "start_time": "09/09/2026 08:00",
   "end_time": "25/09/2026 18:00",
   "period_reason": "Férias",
+  "action_type": "BOTH",
+  "enable_forwarding": true,
+  "enable_delegation": true,
+  "forwarding_email": "lia.isabel@atl.com.br",
   "spreadsheet_url": "https://docs.google.com/spreadsheets/d/1de9SROkfuoOBND9HRVv82Lj6sCuIpeg4tHM5VNn4X1U/edit"
 }
 ```
 
-### Exemplo 2: Enviando o Texto Bruto da Mensagem
-O Delega ATL possui inteligência para extrair os campos automaticamente:
+#### Parâmetros do Payload:
+| Campo | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `delegator_name` / `delegator_email` | string | Nome completo ou e-mail da pessoa que sai (conta de origem). |
+| `delegatee_name` / `delegatee_email` | string | Nome completo ou e-mail da pessoa que assume (conta de destino). |
+| `start_time` | string | Data e hora de início (`DD/MM/YYYY HH:MM` ou ISO `YYYY-MM-DDTHH:MM`). |
+| `end_time` | string | Data e hora de término (`DD/MM/YYYY HH:MM` ou ISO `YYYY-MM-DDTHH:MM`). |
+| `action_type` | string | `"DELEGATION"` (padrão), `"FORWARDING"` ou `"BOTH"` (ambos). |
+| `enable_forwarding` | boolean | `true` para ativar encaminhamento automático no Gmail. |
+| `enable_delegation` | boolean | `true` para conceder delegação de acesso no Gmail (padrão: `true`). |
+| `forwarding_email` | string | *(Opcional)* E-mail de encaminhamento caso diferente do `delegatee_email`. |
+| `period_reason` | string | Motivo do agendamento (ex: `"Férias"`, `"Licença Maternidade"`). |
+| `spreadsheet_url` | string | *(Opcional)* Link da planilha de controle/RH. |
+| `notes` | string | *(Opcional)* Observações internas. |
+
+---
+
+### Exemplo 2: Enviando o Texto Bruto da Mensagem (`raw_email_body`)
+
+O Delega ATL possui inteligência para extrair automaticamente remetente, destinatário, datas, horários e o tipo de solicitação:
+
 ```json
 {
-  "raw_email_body": "DELEGAÇÃO\nPrezados,\nPeriodo: Ferias\nTipo: DELEGAÇÃO\nDe: EMILY WEISS\nPara: LIA ISABEL\nInício: 09/09/2026 08:00\nFim: 25/09/2026 18:00\n..."
+  "raw_email_body": "DELEGAÇÃO E ENCAMINHAMENTO\nPrezados,\nPeriodo: Ferias\nTipo: AMBOS\nDe: EMILY WEISS\nPara: LIA ISABEL\nInício: 09/09/2026 08:00\nFim: 25/09/2026 18:00\nPlanilha: https://docs.google.com/spreadsheets/d/1de9SROkfuoOBND9HRVv82Lj6sCuIpeg4tHM5VNn4X1U/edit"
 }
 ```
+
+- **Palavras-chave detectadas:**
+  - `DELEGAÇÃO` ou `Tipo: DELEGAÇÃO`: Agenda somente delegação de caixa.
+  - `ENCAMINHAMENTO` ou `Tipo: ENCAMINHAMENTO`: Agenda somente encaminhamento de e-mails.
+  - `AMBOS` ou `DELEGAÇÃO E ENCAMINHAMENTO`: Agenda ambos simultaneamente.
+
+---
+
+## 🖥️ Telas e Recursos do Sistema
+
+1. **Delegações Gmail (`/delegations`):**
+   - Lista todas as contas do domínio do Google Workspace.
+   - Consulta em tempo real quais delegados possuem acesso à caixa selecionada.
+   - Concessão e revogação manual de delegações instantaneamente.
+   - Atalho rápido para ir direto à configuração de encaminhamento da conta.
+
+2. **Encaminhamentos Gmail (`/forwarding`):**
+   - Consulta o status de **auto-forwarding** de qualquer conta do domínio.
+   - Mostra se está ativo, o endereço de destino atual e a política de disposição da mensagem original (`leaveInInbox`, `archive`, `trash`, `markRead`).
+   - Botão **"Ativar Encaminhamento"**: cadastra o e-mail de destino e ativa o redirecionamento imediato no Gmail via API.
+   - Botão **"Desativar Encaminhamento"**: desativa o redirecionamento a qualquer momento com 1 clique.
+   - Gerenciamento dos endereços de encaminhamento registrados e status de verificação.
+
+3. **Automações & Férias (`/scheduled`):**
+   - Painel central de todas as solicitações enviadas pelo Hermes e agendamentos manuais.
+   - Badges visuais indicando o tipo de operação: `Delegação`, `Encaminhamento` ou `Delegação + Encaminhamento`.
+   - Edição de datas de vigência com sincronização inteligente no Gmail em tempo real.
+   - Ações manuais de emergência: **Ativar Agora** e **Encerrar / Revogar**.
+
+4. **Gestão de Usuários (`/users`):**
+   - Cadastro e gerenciamento de operadores e administradores que acessam o Delega ATL.
+
+5. **Logs de Auditoria (`/audit-logs`):**
+   - Histórico completo e rastreável de todas as ações feitas por usuários e pelo robô `HERMES_WEBHOOK` com data/hora oficial no fuso de Brasília (UTC-3).
+
+6. **Configurações Google (`/settings`):**
+   - Diagnóstico visual da conectividade com o Google Workspace e permissões da Service Account.
 
 ---
 
 ## 🛠️ Configuração Obrigatória no Google Workspace
 
-Para que o Delega ATL consiga adicionar e remover delegados no Gmail e listar contas do domínio:
+Para que o Delega ATL consiga delegar caixas, gerenciar encaminhamentos e consultar usuários do domínio:
 
 ### 1. Conta de Serviço no Google Cloud
 1. Arquivo de credenciais JSON salvo em:
@@ -123,15 +191,5 @@ docker compose up -d --build
 1. Abra no navegador: `http://localhost:3000`
 2. Teste o endpoint do Hermes:
    ```bash
-   curl -X POST http://localhost:3000/api/webhook/hermes -H "Content-Type: application/json" -d "{\"delegator_name\":\"EMILY WEISS\",\"delegatee_name\":\"LIA ISABEL\",\"start_time\":\"09/09/2026 08:00\",\"end_time\":\"25/09/2026 18:00\"}"
+   curl -X POST http://localhost:3000/api/webhook/hermes -H "Content-Type: application/json" -d "{\"delegator_name\":\"EMILY WEISS\",\"delegatee_name\":\"LIA ISABEL\",\"start_time\":\"09/09/2026 08:00\",\"end_time\":\"25/09/2026 18:00\",\"action_type\":\"BOTH\"}"
    ```
-
----
-
-## 🖥️ Telas e Recursos do Sistema
-
-1. **Delegações Gmail (`/delegations`):** Consulta delegados ativos, busca com autocomplete e concessão/revogação manual em tempo real.
-2. **Automações & Férias (`/scheduled`):** Painel de controle de todas as solicitações enviadas pelo Hermes, prazos restantes, status e ações manuais de emergência.
-3. **Gestão de Usuários (`/users`):** Painel do administrador para cadastrar operadores e gerenciar acessos à ferramenta.
-4. **Logs de Auditoria (`/audit-logs`):** Histórico completo de todas as ações feitas por usuários e pelo robô `HERMES_WEBHOOK` com data/hora no fuso de Brasília (UTC-3).
-5. **Configurações Google (`/settings`):** Diagnóstico visual do certificado da Google Service Account.

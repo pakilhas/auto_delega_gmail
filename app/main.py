@@ -7,13 +7,14 @@ from sqlalchemy.orm import Session
 
 import asyncio
 from app.core.config import settings
-from app.core.database import engine, Base, SessionLocal, get_db
+from app.core.database import engine, Base, SessionLocal, get_db, check_and_migrate_db
 from app.core.security import get_password_hash
 from app.models.user import User, UserRole, AuditLog, ScheduledDelegation
 from app.api.deps import get_current_user_optional, require_admin, get_current_user
 from app.api.auth import router as auth_router
 from app.api.users import router as users_router
 from app.api.delegations import router as delegations_router
+from app.api.forwarding import router as forwarding_router
 from app.api.scheduled import router as scheduled_router
 from app.api.webhook import router as webhook_router
 from app.services.scheduler import run_delegation_scheduler_loop
@@ -33,6 +34,9 @@ templates = Jinja2Templates(directory=templates_dir)
 # Inicialização: Garantir que o usuário administrador padrão exista e iniciar o scheduler
 @app.on_event("startup")
 async def startup_event():
+    # Executar migração de colunas adicionais no banco SQLite
+    check_and_migrate_db()
+
     db = SessionLocal()
     try:
         admin_user = db.query(User).filter(User.username == settings.INITIAL_ADMIN_USERNAME).first()
@@ -66,6 +70,7 @@ async def startup_event():
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(delegations_router)
+app.include_router(forwarding_router)
 app.include_router(scheduled_router)
 app.include_router(webhook_router)
 
@@ -90,6 +95,16 @@ def delegations_page(request: Request, current_user: User = Depends(get_current_
         "request": request,
         "current_user": current_user,
         "active_page": "delegations"
+    })
+
+@app.get("/forwarding", response_class=HTMLResponse)
+def forwarding_page(request: Request, current_user: User = Depends(get_current_user_optional)):
+    if not current_user:
+        return RedirectResponse(url="/login")
+    return templates.TemplateResponse("forwarding.html", {
+        "request": request,
+        "current_user": current_user,
+        "active_page": "forwarding"
     })
 
 @app.get("/scheduled", response_class=HTMLResponse)

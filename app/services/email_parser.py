@@ -56,9 +56,43 @@ class EmailParserService:
         Início: 08/09/2026 17:00
         Fim: 24/09/2026 08:00
         """
-        # Checar se é um e-mail de delegação
-        if "DELEGAÇÃO" not in body_text.upper() and "DELEGACAO" not in body_text.upper():
+        # Checar se é um e-mail de delegação ou encaminhamento
+        upper_body = body_text.upper()
+        has_delegation = "DELEGAÇÃO" in upper_body or "DELEGACAO" in upper_body or "DELEGAR" in upper_body
+        has_forwarding = "ENCAMINHAMENTO" in upper_body or "ENCAMINHAR" in upper_body or "FORWARDING" in upper_body
+
+        if not (has_delegation or has_forwarding):
             return None
+
+        # Verificar campo Tipo: explicitamente
+        tipo_match = re.search(r'Tipo:\s*([^\r\n]+)', body_text, re.IGNORECASE)
+        if tipo_match:
+            tipo_val = tipo_match.group(1).upper()
+            if "AMBOS" in tipo_val or ("DELEG" in tipo_val and "ENCAMINH" in tipo_val):
+                action_type = "BOTH"
+                enable_delegation = True
+                enable_forwarding = True
+            elif "ENCAMINH" in tipo_val or "FORWARD" in tipo_val:
+                action_type = "FORWARDING"
+                enable_delegation = False
+                enable_forwarding = True
+            else:
+                action_type = "DELEGATION"
+                enable_delegation = True
+                enable_forwarding = False
+        else:
+            if has_delegation and has_forwarding:
+                action_type = "BOTH"
+                enable_delegation = True
+                enable_forwarding = True
+            elif has_forwarding:
+                action_type = "FORWARDING"
+                enable_delegation = False
+                enable_forwarding = True
+            else:
+                action_type = "DELEGATION"
+                enable_delegation = True
+                enable_forwarding = False
 
         # Regex para extrair campos
         de_match = re.search(r'De:\s*([^\r\n]+)', body_text, re.IGNORECASE)
@@ -98,7 +132,10 @@ class EmailParserService:
             "start_time": start_dt,
             "end_time": end_dt,
             "period_reason": periodo_match.group(1).strip() if periodo_match else "Férias",
-            "spreadsheet_url": planilha_match.group(0) if planilha_match else None
+            "spreadsheet_url": planilha_match.group(0) if planilha_match else None,
+            "action_type": action_type,
+            "enable_delegation": enable_delegation,
+            "enable_forwarding": enable_forwarding
         }
 
     @staticmethod
@@ -112,7 +149,7 @@ class EmailParserService:
             service = build('gmail', 'v1', credentials=creds)
 
             # Query de busca no Gmail
-            query = 'subject:Delegação is:unread'
+            query = '(subject:Delegação OR subject:Encaminhamento OR subject:Delegacao) is:unread'
             res = service.users().messages().list(userId='me', q=query, maxResults=20).execute()
             messages = res.get('messages', [])
 

@@ -22,6 +22,13 @@ class HermesDelegationWebhook(BaseModel):
     notes: Optional[str] = None
     spreadsheet_url: Optional[str] = None
     raw_email_body: Optional[str] = None
+    # Opções para encaminhamento
+    action_type: Optional[str] = None # "DELEGATION", "FORWARDING", "BOTH"
+    enable_delegation: Optional[bool] = None
+    enable_forwarding: Optional[bool] = None
+    forwarding: Optional[bool] = None
+    forwarding_email: Optional[str] = None
+    tipo: Optional[str] = None
 
 def parse_date_str(d_str: str) -> datetime:
     d_str = d_str.strip()
@@ -53,6 +60,10 @@ def receive_hermes_delegation(payload: HermesDelegationWebhook, db: Session = De
         end_dt = parsed["end_time"]
         period_reason = parsed.get("period_reason", "Férias")
         spreadsheet_url = parsed.get("spreadsheet_url")
+        action_type = parsed.get("action_type", "DELEGATION")
+        enable_delegation = parsed.get("enable_delegation", True)
+        enable_forwarding = parsed.get("enable_forwarding", False)
+        forwarding_email = payload.forwarding_email or delegatee_email
     else:
         # Resolver e-mail do delegante
         delegator_email = payload.delegator_email
@@ -81,10 +92,34 @@ def receive_hermes_delegation(payload: HermesDelegationWebhook, db: Session = De
         period_reason = payload.period_reason or "Férias"
         spreadsheet_url = payload.spreadsheet_url
 
+        # Definir tipos de ação (Delegação, Encaminhamento ou Ambos)
+        req_type = (payload.action_type or payload.tipo or "").upper()
+        if payload.enable_forwarding is True or payload.forwarding is True:
+            enable_forwarding = True
+            enable_delegation = payload.enable_delegation if payload.enable_delegation is not None else True
+        elif req_type in ["FORWARDING", "ENCAMINHAMENTO", "ENCAMINHAR"]:
+            enable_forwarding = True
+            enable_delegation = False if payload.enable_delegation is None else payload.enable_delegation
+        elif req_type in ["BOTH", "AMBOS", "DELEGACAO_E_ENCAMINHAMENTO", "DELEGAÇÃO E ENCAMINHAMENTO"]:
+            enable_forwarding = True
+            enable_delegation = True
+        else:
+            enable_delegation = payload.enable_delegation if payload.enable_delegation is not None else True
+            enable_forwarding = bool(payload.enable_forwarding or payload.forwarding)
+
+        if enable_delegation and enable_forwarding:
+            action_type = "BOTH"
+        elif enable_forwarding:
+            action_type = "FORWARDING"
+        else:
+            action_type = "DELEGATION"
+
+        forwarding_email = payload.forwarding_email or delegatee_email
+
     now = get_now_brasilia()
     initial_status = ScheduledDelegationStatus.PENDING_START
 
-    # Criar registro de delegação agendada
+    # Criar registro de delegação/encaminhamento agendado
     new_scheduled = ScheduledDelegation(
         delegator_name=delegator_name,
         delegator_email=delegator_email,
@@ -94,30 +129,52 @@ def receive_hermes_delegation(payload: HermesDelegationWebhook, db: Session = De
         start_time=start_dt,
         end_time=end_dt,
         spreadsheet_url=spreadsheet_url,
+        action_type=action_type,
+        enable_delegation=enable_delegation,
+        enable_forwarding=enable_forwarding,
+        forwarding_email=forwarding_email,
         notes=payload.notes,
         status=initial_status,
         created_at=now
     )
 
+    action_details = []
     # Se a data de início já tiver chegado, aplica agora no Gmail
     if start_dt <= now <= end_dt:
-        try:
-            GoogleWorkspaceService.add_delegate(delegator_email, delegatee_email)
+        has_error = False
+        if enable_delegation:
+            try:
+                GoogleWorkspaceService.add_delegate(delegator_email, delegatee_email)
+                action_details.append("Delegação ativada")
+            except Exception as e:
+                has_error = True
+                action_details.append(f"Erro delegação: {str(e)}")
+
+        if enable_forwarding:
+            try:
+                GoogleWorkspaceService.enable_auto_forwarding(delegator_email, forwarding_email)
+                action_details.append(f"Encaminhamento ativado para {forwarding_email}")
+            except Exception as e:
+                has_error = True
+                action_details.append(f"Erro encaminhamento: {str(e)}")
+
+        if not has_error:
             new_scheduled.status = ScheduledDelegationStatus.ACTIVE
             new_scheduled.applied_at = now
-        except Exception as e:
+        else:
             new_scheduled.status = ScheduledDelegationStatus.FAILED
 
     db.add(new_scheduled)
 
     # Log de Auditoria
+    actions_desc = " + ".join(action_details) if action_details else f"Programado: {action_type}"
     log = AuditLog(
         performed_by="HERMES_WEBHOOK",
         action="HERMES_WEBHOOK_RECEIVED",
         delegator_email=delegator_email,
         delegatee_email=delegatee_email,
-        details=f"Recebido via Webhook Hermes ({period_reason}). Início: {start_dt.strftime('%d/%m/%Y %H:%M')}, Fim: {end_dt.strftime('%d/%m/%Y %H:%M')}",
-        status="SUCCESS"
+        details=f"Recebido via Webhook Hermes ({period_reason}). Início: {start_dt.strftime('%d/%m/%Y %H:%M')}, Fim: {end_dt.strftime('%d/%m/%Y %H:%M')}. Tipo: {action_type} ({actions_desc})",
+        status="SUCCESS" if new_scheduled.status != ScheduledDelegationStatus.FAILED else "FAILED"
     )
     db.add(log)
     db.commit()
@@ -125,9 +182,13 @@ def receive_hermes_delegation(payload: HermesDelegationWebhook, db: Session = De
 
     return {
         "status": "success",
-        "message": f"Solicitação de delegação registrada com sucesso!",
+        "message": f"Solicitação de {action_type.lower()} registrada com sucesso!",
         "scheduled_id": new_scheduled.id,
         "delegator": delegator_email,
         "delegatee": delegatee_email,
+        "action_type": action_type,
+        "enable_delegation": enable_delegation,
+        "enable_forwarding": enable_forwarding,
+        "forwarding_email": forwarding_email,
         "current_status": new_scheduled.status.value
     }

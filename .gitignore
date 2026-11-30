@@ -27,3 +27,4 @@ data/*.sqlite3
 *.swo
 Thumbs.db
 .DS_Store
+.tmp.driveupload/
